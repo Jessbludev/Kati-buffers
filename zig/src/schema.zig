@@ -21,7 +21,7 @@ pub const Type = union(enum) {
     primitive: Primitive,
     array: Primitive,
     map: struct { key: Primitive, value: Primitive },
-    named: struct { name: []const u8, kind: Kind = .struct_ },
+    named: struct { name: []const u8, kind: Kind = .struct_, variants: []const Field = &.{} },
 };
 
 pub const Annotation = struct {
@@ -155,13 +155,16 @@ pub const Parser = struct {
             const field_start = self.field_count;
 
             if (kind == .enum_) {
-                var next_id: u32 = 0;
+                // Implicit discriminants start at 1. 0 is not a variant.
+                var next_id: u32 = 1;
                 while (true) {
                     t = try self.take();
                     if (t.kind == .rbrace) break;
                     if (t.kind != .ident) return error.ExpectedIdentifier;
                     if (self.field_count == MAX_FIELDS) return error.TooManyFields;
                     const variant_name = t.text;
+                    const stored = self.fields[field_start..self.field_count];
+                    for (stored) |f| if (eq(f.name, variant_name)) return error.DuplicateFieldName;
                     var value = next_id;
                     const peek_t = try self.take();
                     if (peek_t.kind == .equal) {
@@ -172,6 +175,10 @@ pub const Parser = struct {
                     } else {
                         t = peek_t;
                     }
+                    // Variant ids share the field-id space: 1..=MAX_FIELDS.
+                    // 0 is not a variant. Values above the table cannot be indexed.
+                    if (value == 0 or value > MAX_FIELDS) return error.FieldIdOutOfRange;
+                    for (stored) |f| if (f.field_id == value) return error.DuplicateFieldId;
                     if (t.kind == .comma) {
                         // consumed
                     } else if (t.kind == .rbrace or t.kind == .ident) {
@@ -183,7 +190,9 @@ pub const Parser = struct {
                         .field_id = value,
                     };
                     self.field_count += 1;
-                    next_id = value + 1;
+                    const sum, const overflow = @addWithOverflow(value, 1);
+                    if (overflow != 0) return error.InvalidNumber;
+                    next_id = sum;
                     if (self.pending) |p| {
                         if (p.kind == .rbrace) {
                             _ = try self.take();
@@ -237,7 +246,7 @@ pub const Parser = struct {
             const fields = self.fields[field_start..self.field_count];
             if (kind != .enum_) try assignFieldIds(fields);
             if (self.def_count == MAX_TYPES) return error.TooManyFields;
-            const hashed = hashSchema(name_tok.text, strict, fields);
+            const hashed = hashSchema(kind, name_tok.text, strict, fields);
             self.defs[self.def_count] = .{
                 .kind = kind,
                 .name = name_tok.text,
@@ -267,13 +276,15 @@ pub const Parser = struct {
             switch (self.fields[i].ty) {
                 .named => |n| {
                     var kind: Kind = n.kind;
+                    var variants: []const Field = n.variants;
                     for (self.defs[0..self.def_count]) |d| {
                         if (eq(d.name, n.name)) {
                             kind = d.kind;
+                            if (d.kind == .enum_) variants = d.fields;
                             break;
                         }
                     }
-                    self.fields[i].ty = .{ .named = .{ .name = n.name, .kind = kind } };
+                    self.fields[i].ty = .{ .named = .{ .name = n.name, .kind = kind, .variants = variants } };
                 },
                 else => {},
             }
@@ -518,10 +529,33 @@ fn assignFieldIds(fields: []Field) Error!void {
     }
 }
 
-pub fn hashSchema(name: []const u8, strict: bool, fields: []const Field) u64 {
+pub fn kindTag(kind: Kind) u8 {
+    return switch (kind) {
+        .config => 1,
+        .struct_ => 2,
+        .buffer => 3,
+        .union_ => 4,
+        .enum_ => 5,
+    };
+}
+
+pub fn hasVariant(variants: []const Field, v: u64) bool {
+    if (v > 0xffffffff) return false;
+    const id: u32 = @intCast(v);
+    for (variants) |f| if (f.field_id == id) return true;
+    return false;
+}
+
+/// Canonical transcript, FNV-1a 64:
+/// `kati-schema-v1\0`, name, kind tag, strict byte, then each field as
+/// `0xFF`, name, type tag, id as 4 little-endian bytes, required byte.
+/// Kind tags: config 1, struct 2, buffer 3, union 4, enum 5.
+/// `@max`, `@default` and permissions are not hashed.
+pub fn hashSchema(kind: Kind, name: []const u8, strict: bool, fields: []const Field) u64 {
     var h: u64 = 0xcbf29ce484222325;
     hashBytes(&h, "kati-schema-v1\x00");
     hashBytes(&h, name);
+    hashByte(&h, kindTag(kind));
     hashByte(&h, if (strict) 1 else 0);
     for (fields) |f| {
         hashByte(&h, 0xff);
@@ -596,7 +630,7 @@ fn parseU32(s: []const u8) !u32 {
     return @intCast(v);
 }
 
-fn parseU64(s: []const u8) !u64 {
+pub fn parseU64(s: []const u8) !u64 {
     if (s.len == 0) return error.InvalidNumber;
     if (s.len >= 3 and s[0] == '0') {
         const p = s[1];

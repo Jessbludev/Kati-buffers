@@ -21,6 +21,16 @@ const pretty_src =
     \\}
 ;
 
+test "pretty rejects integers that do not fit in u64" {
+    var parser = kati.schema.Parser.init("config X { n: u64 }");
+    const schema = try parser.parse();
+    var asm_ = kati.pretty.Assembler.init(".X { n = 18446744073709551616 }");
+    try std.testing.expectError(error.InvalidNumber, asm_.parse());
+    var hex = kati.pretty.Assembler.init(".X { n = 0x }");
+    try std.testing.expectError(error.InvalidNumber, hex.parse());
+    _ = schema;
+}
+
 test "assemble then walk and disassemble" {
     var parser = kati.schema.Parser.init(schema_src);
     const schema = try parser.parse();
@@ -104,6 +114,19 @@ test "nested struct and enum roundtrip" {
     const m = try kati.pretty.disassembleDoc(doc, payload, &text);
     try std.testing.expect(std.mem.indexOf(u8, text[0..m], "green") != null);
     try std.testing.expect(std.mem.indexOf(u8, text[0..m], "-2") != null);
+}
+
+test "pretty rejects an enum discriminant that is not a variant" {
+    const src =
+        \\enum Color { red = 1 green }
+        \\config Draw { color: Color }
+    ;
+    var parser = kati.schema.Parser.init(src);
+    const doc = try parser.parseDoc();
+    var asm_ = kati.pretty.Assembler.init(".Draw { color = 9 }");
+    try asm_.parse();
+    var bin: [128]u8 = undefined;
+    try std.testing.expectError(error.TypeMismatch, asm_.encodeDoc(doc, &bin));
 }
 
 test "hex field id parses" {

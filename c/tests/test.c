@@ -84,7 +84,31 @@ int main(void) {
     expect(schema.field_count == 6, "six fields");
     expect(schema.fields[0].field_id == 1 && schema.fields[0].required == 1, "name field");
     expect(schema.fields[3].max == 32, "@max");
-    expect(schema.schema_hash == 0x3d742323fdeca80bull, "FNV-1a matches Zig/TS host");
+    expect(schema.schema_hash == 0xffe1bc779cb8c0deull, "FNV-1a matches Zig");
+    expect(schema.kind == KATI_KIND_CONFIG, "config kind");
+
+    st = kati_parse_schema("config X { a: u8 @id(0x10) b: u8 @max(0xFF) }", &schema);
+    expect(st == KATI_OK, "hex id and max");
+    expect(schema.fields[0].field_id == 16, "@id(0x10)");
+    expect(schema.fields[1].max == 255, "@max(0xFF)");
+
+    st = kati_parse_schema("config X { a: u8 @id(4294967296) }", &schema);
+    expect(st == KATI_OVERFLOW, "u32 wrap rejected");
+
+    st = kati_parse_schema("config X { a: u8 @id(0x) }", &schema);
+    expect(st == KATI_INVALID_TOKEN, "empty hex rejected");
+
+    {
+        kati_schema cfg, bufs, uni;
+        expect(kati_parse_schema("config X { a: u8 }", &cfg) == KATI_OK, "kind config");
+        expect(kati_parse_schema("buffer X { a: u8 }", &bufs) == KATI_OK, "kind buffer");
+        expect(kati_parse_schema("union X { a: u8 }", &uni) == KATI_OK, "kind union");
+        expect(cfg.kind == KATI_KIND_CONFIG && bufs.kind == KATI_KIND_BUFFER && uni.kind == KATI_KIND_UNION, "kind tags");
+        expect(cfg.schema_hash == 0x762c4bbee74a3068ull, "config hash");
+        expect(bufs.schema_hash == 0x8d81bf10aa14b9daull, "buffer hash");
+        expect(uni.schema_hash == 0x60495922ac4ba363ull, "union hash");
+        expect(cfg.schema_hash != bufs.schema_hash && bufs.schema_hash != uni.schema_hash, "kinds do not collide");
+    }
 
     st = kati_parse_schema("config X { a: u8 @id(7) b: u8 @id(7) }", &schema);
     expect(st == KATI_DUPLICATE, "duplicate id");
@@ -106,7 +130,7 @@ int main(void) {
             "}\n";
         kati_schema spec_schema;
         expect(kati_parse_schema(spec, &spec_schema) == KATI_OK, "parse spec spelling");
-        expect(spec_schema.schema_hash == 0x3d742323fdeca80bull, "spec spelling hashes identically");
+        expect(spec_schema.schema_hash == 0xffe1bc779cb8c0deull, "spec spelling hashes identically");
     }
 
     {

@@ -208,6 +208,7 @@ pub const Assembler = struct {
         const n = self.nodes[node];
         if (n.kind == .uint) {
             if (n.neg) return error.TypeMismatch;
+            if (!schema.hasVariant(def.fields, n.u)) return error.TypeMismatch;
             try value.writeUnsigned(w, n.u);
             return;
         }
@@ -275,6 +276,7 @@ pub const Assembler = struct {
                 },
                 .named => |named| {
                     if (named.kind != .enum_) return error.TypeMismatch;
+                    if (!schema.hasVariant(named.variants, u)) return error.TypeMismatch;
                     try value.writeUnsigned(w, u);
                 },
                 else => return error.TypeMismatch,
@@ -497,7 +499,7 @@ pub const Assembler = struct {
                 const num_start = self.pos;
                 while (self.pos < self.source.len and isDigit(self.source[self.pos])) self.pos += 1;
                 const text = self.source[num_start..self.pos];
-                break :blk .{ .kind = .number, .text = text, .uint = parseDec(text), .neg = true };
+                break :blk .{ .kind = .number, .text = text, .uint = try schema.parseU64(text), .neg = true };
             },
             '"' => blk: {
                 while (self.pos < self.source.len and self.source[self.pos] != '"') self.pos += 1;
@@ -512,12 +514,12 @@ pub const Assembler = struct {
                         self.pos += 1;
                         while (self.pos < self.source.len and isHexish(self.source[self.pos], p)) self.pos += 1;
                         const text = self.source[start..self.pos];
-                        break :blk .{ .kind = .number, .text = text, .uint = parsePrefixed(text) };
+                        break :blk .{ .kind = .number, .text = text, .uint = try schema.parseU64(text) };
                     }
                 }
                 while (self.pos < self.source.len and isDigit(self.source[self.pos])) self.pos += 1;
                 const text = self.source[start..self.pos];
-                break :blk .{ .kind = .number, .text = text, .uint = parseDec(text) };
+                break :blk .{ .kind = .number, .text = text, .uint = try schema.parseU64(text) };
             },
             'a'...'z', 'A'...'Z', '_' => blk: {
                 while (self.pos < self.source.len and isIdent(self.source[self.pos])) self.pos += 1;
@@ -800,31 +802,6 @@ fn parseOctal(s: []const u8) ?u64 {
         v = (v << 3) | (c - '0');
     }
     return v;
-}
-
-fn parseDec(s: []const u8) u64 {
-    var v: u64 = 0;
-    for (s) |c| v = v * 10 + (c - '0');
-    return v;
-}
-
-fn parsePrefixed(s: []const u8) u64 {
-    if (s.len < 3 or s[0] != '0') return parseDec(s);
-    const p = s[1];
-    var v: u64 = 0;
-    if (p == 'x' or p == 'X') {
-        for (s[2..]) |c| v = (v << 4) | (hexVal(c) orelse 0);
-        return v;
-    }
-    if (p == 'o') {
-        for (s[2..]) |c| v = (v << 3) | (c - '0');
-        return v;
-    }
-    if (p == 'b') {
-        for (s[2..]) |c| v = (v << 1) | (c - '0');
-        return v;
-    }
-    return parseDec(s);
 }
 
 fn isHexish(c: u8, p: u8) bool {

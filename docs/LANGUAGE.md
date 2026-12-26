@@ -48,6 +48,8 @@ Specials: `rwx`, `timestamp` (unix ms), `duration` (ms), `uuid`, `fn` (opaque ex
 
 Compounds: `[T]` / `array[T]`, `map<K,V>` / `map[K,V]`, named structs, enums, unions.
 
+Enum variants are numbered from 1. An omitted value is one past the previous variant. `0`, a duplicate, and any value above 128 are errors. On the wire the discriminant is that number; a value that is not a variant is `TypeMismatch` in the assembler, in `Builder`, and in `walk`. The C and Rust schema parsers skip an `enum` body and do not apply this check.
+
 The Zig core, the C ABI, and the TypeScript host accept both the spec brackets and the Zig `array[]` / `map[]` spellings. They hash to the same tags.
 
 Unions are a tagged choice. Pretty uses `ping { n = 1 }` so a union does not look like a map.
@@ -70,4 +72,4 @@ Unspecified permissions are `rwx`. Native hosts refuse writes on `@r` the same w
 
 ## Hash
 
-FNV-1a 64 over a canonical transcript prefixed by `kati-schema-v1\0`. The algorithm is provisional until v1 freeze. Changing field order, names, types, ids or `required` changes the hash.
+FNV-1a 64 over a canonical transcript prefixed by `kati-schema-v1\0`. The algorithm is provisional until v1 freeze. After the name comes a kind byte (`config` 1, `struct` 2, `buffer` 3, `union` 4, `enum` 5), then the strict byte, then each field (`0xFF`, name, type tag, id as 4 little-endian bytes, required byte). Changing kind, field order, names, types, ids or `required` changes the hash. `@max`, `@default` and permissions are not in the transcript. The `@strict config AppConfig` fixture hashes to `0xffe1bc779cb8c0de`.

@@ -45,7 +45,7 @@ cd zig && zig build test
 cd zig && zig build freestanding
 ```
 
-The C, C++, Rust, and TypeScript hosts compute the same FNV-1a for the Zig `AppConfig` fixture: `0x3d742323fdeca80b`.
+The C, C++, and Rust hosts compute the same FNV-1a for the Zig `AppConfig` fixture: `0xffe1bc779cb8c0de`. The transcript includes a kind byte (`config` = 1).
 
 ## Language
 

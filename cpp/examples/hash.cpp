@@ -21,7 +21,7 @@ int main() {
     }
     std::printf("schema: %s\nhash: 0x%016llx\nfields: %zu\n", schema.value.name,
                 static_cast<unsigned long long>(schema.value.schema_hash), schema.value.field_count);
-    if (schema.value.schema_hash != 0x3d742323fdeca80bull) return 1;
+    if (schema.value.schema_hash != 0xffe1bc779cb8c0deull) return 1;
 
     std::byte buf[32];
     kati::sink s{std::span<std::byte>(buf)};

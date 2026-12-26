@@ -50,7 +50,7 @@ test "spec brackets and angle maps hash like Zig spelling" {
     const sa = try a.parse();
     const sb = try b.parse();
     try std.testing.expectEqual(sa.schema_hash, sb.schema_hash);
-    try std.testing.expectEqual(@as(u64, 0x3d742323fdeca80b), sa.schema_hash);
+    try std.testing.expectEqual(@as(u64, 0xffe1bc779cb8c0de), sa.schema_hash);
 }
 
 test "comma-optional fields and rwx" {
@@ -64,6 +64,42 @@ test "comma-optional fields and rwx" {
     try std.testing.expectEqual(@as(usize, 2), s.fields.len);
     try std.testing.expectEqual(@as(u8, 0b100), s.fields[0].ann.perms);
     try std.testing.expectEqual(@as(u8, 0b110), s.fields[1].ann.perms);
+}
+
+test "kind is part of the schema hash" {
+    const body = "X { a: u8 }";
+    const kinds = [_][]const u8{ "config ", "buffer ", "union " };
+    const expect = [_]u64{ 0x762c4bbee74a3068, 0x8d81bf10aa14b9da, 0x60495922ac4ba363 };
+    for (kinds, expect) |kw, hash| {
+        var src: [64]u8 = undefined;
+        const text = std.fmt.bufPrint(&src, "{s}{s}", .{ kw, body }) catch unreachable;
+        var p = schema.Parser.init(text);
+        const s = try p.parse();
+        try std.testing.expectEqual(hash, s.schema_hash);
+    }
+    var a = schema.Parser.init("config X { a: u8 }");
+    var b = schema.Parser.init("buffer X { a: u8 }");
+    const sa = try a.parse();
+    const sb = try b.parse();
+    try std.testing.expect(sa.schema_hash != sb.schema_hash);
+}
+
+test "enum variants are checked" {
+    var dup = schema.Parser.init("enum Color { red = 1 green = 1 }");
+    try std.testing.expectError(error.DuplicateFieldId, dup.parseDoc());
+    var zero = schema.Parser.init("enum Color { none = 0 }");
+    try std.testing.expectError(error.FieldIdOutOfRange, zero.parseDoc());
+    var wide = schema.Parser.init("enum Color { z = 129 }");
+    try std.testing.expectError(error.FieldIdOutOfRange, wide.parseDoc());
+    var name = schema.Parser.init("enum Color { red red }");
+    try std.testing.expectError(error.DuplicateFieldName, name.parseDoc());
+    var top = schema.Parser.init("enum Color { z = 4294967295 }");
+    try std.testing.expectError(error.FieldIdOutOfRange, top.parseDoc());
+    var plain = schema.Parser.init("enum Color { red green }\nconfig Paint { c: Color }");
+    const doc = try plain.parseDoc();
+    const color = doc.find("Color").?;
+    try std.testing.expectEqual(@as(u32, 1), color.fields[0].field_id);
+    try std.testing.expectEqual(@as(u32, 2), color.fields[1].field_id);
 }
 
 test "enum variants and union kind" {

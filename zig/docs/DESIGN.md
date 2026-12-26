@@ -40,4 +40,4 @@ The byte format is part of the public contract. Changes to field encoding, heade
 
 The initial grammar supports `@strict`, `config`/`struct`/`buffer`, primitive fields, `array[T]`, `map[K,V]`, and the annotations needed by the first schema milestone: `@required`, `@max(n)`, `@id(n)`, `@compress(name)` and boolean defaults.
 
-Field IDs are explicit with `@id(n)` or deterministic 1-based declaration order. Duplicate IDs and names are rejected. The initial schema hash is FNV-1a over a canonical field sequence and is provisional until v1 format freeze.
+Field IDs are explicit with `@id(n)` or deterministic 1-based declaration order. Duplicate IDs and names are rejected. In the Zig core, enum variant values use that same id space (1 through 128); 0, duplicates and values above 128 are rejected. The C and Rust schema parsers skip an `enum` body and do not apply that check. A `union` payload is exactly one known arm, enforced by the Zig assembler, the walker and `Builder`. The schema hash is FNV-1a over a canonical transcript that includes the kind byte, and is provisional until v1 format freeze. AppConfig is `0xffe1bc779cb8c0de`.

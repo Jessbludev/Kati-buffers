@@ -134,9 +134,16 @@ typedef struct kati_field {
     uint8_t perms; /* 0 means unspecified → treat as rwx at the host */
 } kati_field;
 
+#define KATI_KIND_CONFIG 1u
+#define KATI_KIND_STRUCT 2u
+#define KATI_KIND_BUFFER 3u
+#define KATI_KIND_UNION  4u
+#define KATI_KIND_ENUM   5u
+
 typedef struct kati_schema {
     char name[KATI_NAME_MAX];
     int strict;
+    uint8_t kind; /* KATI_KIND_*; part of the schema hash */
     kati_field fields[KATI_MAX_FIELDS];
     size_t field_count;
     uint64_t schema_hash;

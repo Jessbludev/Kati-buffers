@@ -332,6 +332,46 @@ static void skip_ws(parser *p) {
     }
 }
 
+static int hex_digit(char d) {
+    if (d >= '0' && d <= '9') return d - '0';
+    if (d >= 'a' && d <= 'f') return d - 'a' + 10;
+    if (d >= 'A' && d <= 'F') return d - 'A' + 10;
+    return -1;
+}
+
+/* Decimal, 0x, 0o, 0b. Rejects overlong prefixes and values that do not fit in u32. */
+static kati_status parse_u32_token(const char *s, size_t n, uint32_t *out) {
+    if (n == 0) return KATI_INVALID_TOKEN;
+    uint64_t v = 0;
+    size_t i = 0;
+    int shift = 0;
+    if (n >= 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X' || s[1] == 'o' || s[1] == 'b')) {
+        if (n < 3) return KATI_INVALID_TOKEN;
+        if (s[1] == 'x' || s[1] == 'X') shift = 4;
+        else if (s[1] == 'o') shift = 3;
+        else shift = 1;
+        for (i = 2; i < n; i++) {
+            int d;
+            if (shift == 4) d = hex_digit(s[i]);
+            else if (shift == 3) d = (s[i] >= '0' && s[i] <= '7') ? (s[i] - '0') : -1;
+            else d = (s[i] == '0' || s[i] == '1') ? (s[i] - '0') : -1;
+            if (d < 0) return KATI_INVALID_TOKEN;
+            if (v > (~(uint64_t)0 >> (unsigned)shift)) return KATI_OVERFLOW;
+            v = (v << shift) | (uint64_t)d;
+        }
+    } else {
+        for (i = 0; i < n; i++) {
+            if (s[i] < '0' || s[i] > '9') return KATI_INVALID_TOKEN;
+            uint64_t d = (uint64_t)(s[i] - '0');
+            if (v > (~(uint64_t)0 - d) / 10ull) return KATI_OVERFLOW;
+            v = v * 10ull + d;
+        }
+    }
+    if (v > 0xffffffffull) return KATI_OVERFLOW;
+    *out = (uint32_t)v;
+    return KATI_OK;
+}
+
 static kati_status next_tok(parser *p, tok *t) {
     if (p->has_pending) {
         *t = p->pending;
@@ -448,15 +488,10 @@ static kati_status next_tok(parser *p, tok *t) {
         t->kind = TK_NUMBER;
         t->ptr = s + start;
         t->len = i - start;
-        uint32_t v = 0;
-        for (size_t k = start; k < i; k++) {
-            if (s[k] < '0' || s[k] > '9') {
-                v = 0;
-                break;
-            }
-            v = v * 10u + (uint32_t)(s[k] - '0');
+        {
+            kati_status st = parse_u32_token(s + start, i - start, &t->num);
+            if (st) return st;
         }
-        t->num = v;
         p->pos = i;
         return KATI_OK;
     }
@@ -715,6 +750,7 @@ uint64_t kati_hash_schema(const kati_schema *s) {
     static const char prefix[] = "kati-schema-v1";
     h = fnv_bytes(h, prefix, sizeof(prefix)); /* includes NUL */
     h = fnv_cstr(h, s->name);
+    h = fnv_byte(h, s->kind);
     h = fnv_byte(h, s->strict ? 1 : 0);
     for (size_t i = 0; i < s->field_count; i++) {
         const kati_field *f = &s->fields[i];
@@ -813,6 +849,7 @@ kati_status kati_parse_schema(const char *src, kati_schema *out) {
     p.has_pending = 0;
     out->name[0] = 0;
     out->strict = 0;
+    out->kind = 0;
     out->field_count = 0;
     out->schema_hash = 0;
 
@@ -859,6 +896,10 @@ kati_status kati_parse_schema(const char *src, kati_schema *out) {
         if (!(eq(t.ptr, t.len, "config") || eq(t.ptr, t.len, "struct") || eq(t.ptr, t.len, "buffer") ||
               eq(t.ptr, t.len, "union")))
             return KATI_EXPECTED;
+        if (eq(t.ptr, t.len, "struct")) out->kind = KATI_KIND_STRUCT;
+        else if (eq(t.ptr, t.len, "buffer")) out->kind = KATI_KIND_BUFFER;
+        else if (eq(t.ptr, t.len, "union")) out->kind = KATI_KIND_UNION;
+        else out->kind = KATI_KIND_CONFIG;
         tok name;
         st = next_tok(&p, &name);
         if (st) return st;

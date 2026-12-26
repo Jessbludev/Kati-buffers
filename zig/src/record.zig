@@ -102,15 +102,25 @@ pub fn next(r: *io.Reader, s: schema.Struct) Error!?Item {
     if (field) |f| {
         const expected = wireOf(f.ty);
         if (h.wire_type != expected) return error.TypeMismatch;
-        try value.skipValue(r, h.wire_type);
-        if (f.ann.max) |max| {
-            if (f.ty == .array) {
-                var inner = io.Reader.init(r.data[value_start..r.pos]);
-                const packed_bytes = try value.readBytes(&inner);
-                var pr = io.Reader.init(packed_bytes);
-                const count = try pr.varint();
-                if (count > max) return error.MaxExceeded;
-            }
+        switch (f.ty) {
+            .named => |n| if (n.kind == .enum_) {
+                const v = try value.readUnsigned(r);
+                if (!schema.hasVariant(n.variants, v)) return error.TypeMismatch;
+            } else {
+                try value.skipValue(r, h.wire_type);
+            },
+            else => {
+                try value.skipValue(r, h.wire_type);
+                if (f.ann.max) |max| {
+                    if (f.ty == .array) {
+                        var inner = io.Reader.init(r.data[value_start..r.pos]);
+                        const packed_bytes = try value.readBytes(&inner);
+                        var pr = io.Reader.init(packed_bytes);
+                        const count = try pr.varint();
+                        if (count > max) return error.MaxExceeded;
+                    }
+                }
+            },
         }
     } else {
         if (s.strict) return error.UnknownField;
@@ -131,13 +141,23 @@ pub fn walk(s: schema.Struct, payload: []const u8, views: []Item) Error!usize {
     var r = io.Reader.init(payload);
     var n: usize = 0;
     var seen: [schema.MAX_FIELDS]bool = [_]bool{false} ** schema.MAX_FIELDS;
+    var items: usize = 0;
+    var known: usize = 0;
     while (try next(&r, s)) |item| {
         if (n >= views.len) return error.Overflow;
         views[n] = item;
         n += 1;
+        items += 1;
+        if (item.field != null) known += 1;
         if (item.field_id > 0 and item.field_id <= schema.MAX_FIELDS) {
             seen[item.field_id - 1] = true;
         }
+    }
+    if (s.kind == .union_) {
+        if (items == 0) return error.MissingField;
+        if (items == 1 and known == 1) return n;
+        if (known == 0) return error.UnknownField;
+        return error.TypeMismatch;
     }
     try requirePresent(s, seen);
     return n;
@@ -178,6 +198,9 @@ pub const Builder = struct {
     fn begin(self: *Builder, name: []const u8) Error!schema.Field {
         const f = findByName(self.s, name) orelse return error.UnknownField;
         if (!rwx.canWrite(f.ann.perms)) return error.PermDenied;
+        if (self.s.kind == .union_) {
+            for (self.seen) |bit| if (bit) return error.TypeMismatch;
+        }
         if (f.field_id > 0 and f.field_id <= schema.MAX_FIELDS) {
             self.seen[f.field_id - 1] = true;
         }
@@ -195,12 +218,16 @@ pub const Builder = struct {
     }
 
     pub fn putUnsigned(self: *Builder, name: []const u8, v: u64) Error!void {
-        const f = try self.begin(name);
-        switch (f.ty) {
+        const found = findByName(self.s, name) orelse return error.UnknownField;
+        switch (found.ty) {
             .primitive => |p| try rangeUnsigned(p, v),
-            .named => |n| if (n.kind != .enum_) return error.TypeMismatch,
+            .named => |n| {
+                if (n.kind != .enum_) return error.TypeMismatch;
+                if (!schema.hasVariant(n.variants, v)) return error.TypeMismatch;
+            },
             else => return error.TypeMismatch,
         }
+        _ = try self.begin(name);
         try value.writeUnsigned(&self.w, v);
     }
 
@@ -254,6 +281,15 @@ pub const Builder = struct {
     }
 
     pub fn finish(self: *Builder) Error![]const u8 {
+        if (self.s.kind == .union_) {
+            var n: usize = 0;
+            for (self.seen) |bit| {
+                if (bit) n += 1;
+            }
+            if (n == 0) return error.MissingField;
+            if (n != 1) return error.TypeMismatch;
+            return self.payload();
+        }
         try requirePresent(self.s, self.seen);
         return self.payload();
     }
@@ -316,6 +352,56 @@ test "builder rejects read-only write" {
     var buf: [32]u8 = undefined;
     var b = Builder.init(&buf, s);
     try std.testing.expectError(error.PermDenied, b.putString("readme", "no"));
+}
+
+test "union accepts exactly one arm" {
+    const std = @import("std");
+    var p = schema.Parser.init("union Packet { ping: u32 pong: bool }");
+    const s = try p.parse();
+    var buf: [64]u8 = undefined;
+    var b = Builder.init(&buf, s);
+    try b.putUnsigned("ping", 7);
+    try std.testing.expectError(error.TypeMismatch, b.putBool("pong", true));
+    const body = try b.finish();
+    var views: [4]Item = undefined;
+    const n = try walk(s, body, &views);
+    try std.testing.expectEqual(@as(usize, 1), n);
+
+    var empty = Builder.init(&buf, s);
+    try std.testing.expectError(error.MissingField, empty.finish());
+
+    var both: [32]u8 = undefined;
+    var w = io.Writer.init(&both);
+    try value.writeFieldHeader(&w, 1, .varint);
+    try value.writeUnsigned(&w, 1);
+    try value.writeFieldHeader(&w, 2, .varint);
+    try value.writeBool(&w, false);
+    try std.testing.expectError(error.TypeMismatch, walk(s, both[0..w.pos], &views));
+}
+
+test "enum put and walk reject unknown discriminants" {
+    const std = @import("std");
+    const src =
+        \\enum Color { red = 1 green }
+        \\config Paint { color: Color }
+    ;
+    var p = schema.Parser.init(src);
+    const doc = try p.parseDoc();
+    const s = doc.root;
+    var buf: [32]u8 = undefined;
+    var b = Builder.init(&buf, s);
+    try std.testing.expectError(error.TypeMismatch, b.putUnsigned("color", 9));
+    var okb = Builder.init(&buf, s);
+    try okb.putUnsigned("color", 1);
+    const body = try okb.finish();
+    var views: [2]Item = undefined;
+    try std.testing.expectEqual(@as(usize, 1), try walk(s, body, &views));
+
+    var bad: [16]u8 = undefined;
+    var w = io.Writer.init(&bad);
+    try value.writeFieldHeader(&w, 1, .varint);
+    try value.writeUnsigned(&w, 9);
+    try std.testing.expectError(error.TypeMismatch, walk(s, bad[0..w.pos], &views));
 }
 
 test "u16 overflow is rejected" {

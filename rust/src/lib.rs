@@ -415,6 +415,7 @@ pub struct Field<'a> {
 pub struct Schema<'a> {
     pub name: &'a str,
     pub strict: bool,
+    pub kind: u8,
     pub fields: &'a [Field<'a>],
     pub schema_hash: u64,
 }
@@ -441,9 +442,16 @@ fn hash_type(mut h: u64, ty: Ty<'_>) -> u64 {
     }
 }
 
-pub fn hash_schema(name: &str, strict: bool, fields: &[Field<'_>]) -> u64 {
+pub const KIND_CONFIG: u8 = 1;
+pub const KIND_STRUCT: u8 = 2;
+pub const KIND_BUFFER: u8 = 3;
+pub const KIND_UNION: u8 = 4;
+pub const KIND_ENUM: u8 = 5;
+
+pub fn hash_schema(kind: u8, name: &str, strict: bool, fields: &[Field<'_>]) -> u64 {
     let mut h = fnv_bytes(FNV_OFFSET, b"kati-schema-v1\0");
     h = fnv_bytes(h, name.as_bytes());
+    h = fnv_byte(h, kind);
     h = fnv_byte(h, u8::from(strict));
     for f in fields {
         h = fnv_byte(h, 0xff);
@@ -626,6 +634,7 @@ pub fn parse_schema<'a>(src: &'a str, fields: &'a mut [Field<'a>; MAX_FIELDS]) -
         pending: None,
     };
     let mut strict = false;
+    let mut kind: u8 = 0;
     let mut name = "";
     let mut nfields = 0usize;
     loop {
@@ -671,6 +680,12 @@ pub fn parse_schema<'a>(src: &'a str, fields: &'a mut [Field<'a>; MAX_FIELDS]) -
                 }
             }
             Tok::Ident(kw) if matches!(kw, "config" | "struct" | "buffer" | "union") => {
+                kind = match kw {
+                    "struct" => KIND_STRUCT,
+                    "buffer" => KIND_BUFFER,
+                    "union" => KIND_UNION,
+                    _ => KIND_CONFIG,
+                };
                 name = p.expect_ident()?;
                 match p.next()? {
                     Tok::LBrace => {}
@@ -681,6 +696,9 @@ pub fn parse_schema<'a>(src: &'a str, fields: &'a mut [Field<'a>; MAX_FIELDS]) -
                     match p.next()? {
                         Tok::RBrace => break,
                         Tok::Ident(fname) => {
+                            if nfields >= MAX_FIELDS {
+                                return Err(Error::Overflow);
+                            }
                             match p.next()? {
                                 Tok::Colon => {}
                                 _ => return Err(Error::Expected),
@@ -787,10 +805,11 @@ pub fn parse_schema<'a>(src: &'a str, fields: &'a mut [Field<'a>; MAX_FIELDS]) -
         used[(id - 1) as usize] = true;
         f.field_id = id;
     }
-    let schema_hash = hash_schema(name, strict, slice);
+    let schema_hash = hash_schema(kind, name, strict, slice);
     Ok(Schema {
         name,
         strict,
+        kind,
         fields: &fields[..nfields],
         schema_hash,
     })
@@ -869,6 +888,31 @@ mod tests {
     }
 
     #[test]
+    fn kind_changes_hash() {
+        let fields = [Field {
+            name: "a",
+            ty: Ty::Prim(Prim::U8),
+            required: false,
+            field_id: 1,
+            max: 0,
+        }];
+        assert_eq!(hash_schema(KIND_CONFIG, "X", false, &fields), 0x762c4bbee74a3068);
+        assert_eq!(hash_schema(KIND_BUFFER, "X", false, &fields), 0x8d81bf10aa14b9da);
+        assert_eq!(hash_schema(KIND_UNION, "X", false, &fields), 0x60495922ac4ba363);
+        let src_b = "buffer X { a: u8 }";
+        let mut storage = [Field {
+            name: "",
+            ty: Ty::Prim(Prim::U8),
+            required: false,
+            field_id: 0,
+            max: 0,
+        }; MAX_FIELDS];
+        let s = parse_schema(src_b, &mut storage).unwrap();
+        assert_eq!(s.kind, KIND_BUFFER);
+        assert_eq!(s.schema_hash, 0x8d81bf10aa14b9da);
+    }
+
+    #[test]
     fn schema_appconfig_hash() {
         let fields = [
             Field { name: "name", ty: Ty::Prim(Prim::String), required: true, field_id: 1, max: 0 },
@@ -878,7 +922,7 @@ mod tests {
             Field { name: "limits", ty: Ty::Map { key: Prim::String, value: Prim::U32 }, required: false, field_id: 5, max: 0 },
             Field { name: "payload", ty: Ty::Prim(Prim::Bytes), required: false, field_id: 6, max: 0 },
         ];
-        assert_eq!(hash_schema("AppConfig", true, &fields), 0x3d742323fdeca80b);
+        assert_eq!(hash_schema(KIND_CONFIG, "AppConfig", true, &fields), 0xffe1bc779cb8c0de);
     }
 
     #[test]
@@ -894,7 +938,8 @@ mod tests {
         let s = parse_schema(src, &mut fields).unwrap();
         assert_eq!(s.name, "AppConfig");
         assert_eq!(s.fields.len(), 6);
-        assert_eq!(s.schema_hash, 0x3d742323fdeca80b);
+        assert_eq!(s.kind, KIND_CONFIG);
+        assert_eq!(s.schema_hash, 0xffe1bc779cb8c0de);
     }
 
     #[test]
