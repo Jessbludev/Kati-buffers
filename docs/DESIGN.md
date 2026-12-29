@@ -22,22 +22,18 @@ The byte format is part of the public contract. Changes to field encoding, heade
 - No implicit allocation in the protocol core.
 - No hidden mutation.
 
-## Next implementation order
+## What 0.7 contains
 
-1. Schema AST and `.pbr` text parser.
-2. Deterministic field IDs and canonical encoding.
-3. Primitive/compound value codec.
-4. Schema hash calculation and compatibility checks.
-5. Pretty assembler/disassembler.
-6. Streaming blocks + checksums.
-7. Permissions and mux as separate modules.
-8. C ABI and Zig/C++/Rust bindings.
-9. Kotlin/Native and TypeScript adapters.
+The core compiles with Zig 0.17.1. That move did not change the bytes.
+
+Present: header codec, checked LEB128, schema parser, field ids, provisional FNV-1a hash, value codec, pretty assembler and disassembler, nested named types, dotted paths, rwx, record builder, WAL overlays, 64 KiB `none` blocks with CRC32C, mux frames, and the CLI (`inspect`, `assemble`, `disasm`, `check`, `get`, `dump`). C is the ABI. C++ and Rust bind the same bytes. C and Rust skip an `enum` body.
+
+Not in this tree: a Kotlin adapter, a TypeScript host, and the audio-bank section mode. None of those are part of `PBR\x01`.
 
 ## Schema compiler boundary
 
 `src/schema.zig` is intentionally separate from the protocol core. It parses the textual `.pbr` schema into fixed-capacity structures supplied by the caller and performs no allocation.
 
-The initial grammar supports `@strict`, `config`/`struct`/`buffer`, primitive fields, `array[T]`, `map[K,V]`, and the annotations needed by the first schema milestone: `@required`, `@max(n)`, `@id(n)`, `@compress(name)` and boolean defaults.
+The grammar supports `@strict`, `config`/`struct`/`buffer`/`union`/`enum`, primitive fields, `[T]` and `array[T]`, `map<K,V>` and `map[K,V]`, and the annotations `@required`, `@max(n)`, `@id(n)`, `@compress(name)`, defaults and permissions.
 
 Field IDs are explicit with `@id(n)` or deterministic 1-based declaration order. Duplicate IDs and names are rejected. In the Zig core, enum variant values use that same id space (1 through 128); 0, duplicates and values above 128 are rejected. The C and Rust schema parsers skip an `enum` body and do not apply that check. A `union` payload is exactly one known arm, enforced by the Zig assembler, the walker and `Builder`. The schema hash is FNV-1a over a canonical transcript that includes the kind byte, and is provisional until v1 format freeze. AppConfig is `0xffe1bc779cb8c0de`.

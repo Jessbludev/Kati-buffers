@@ -24,9 +24,10 @@ Wire types:
 Field IDs are positive. Unknown fields can be skipped using their wire type.
 The core rejects malformed/truncated values rather than silently recovering.
 
-This is the payload codec, not yet the complete schema compiler or transport
-layer. Arrays/maps and nested structs use length-delimited sub-values: a count
-varint, then bare items. Mux frames sit beside this:
+This document is the payload codec. The schema language is `LANGUAGE.md`.
+Arrays, maps and nested structs are length-delimited: a count varint, then
+bare items. Mux frames sit beside the payload and do not change the `.pbr`
+header:
 
 ```text
 CHID   u16 LE

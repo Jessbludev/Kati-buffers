@@ -50,7 +50,7 @@ Compounds: `[T]` / `array[T]`, `map<K,V>` / `map[K,V]`, named structs, enums, un
 
 Enum variants are numbered from 1. An omitted value is one past the previous variant. `0`, a duplicate, and any value above 128 are errors. On the wire the discriminant is that number; a value that is not a variant is `TypeMismatch` in the assembler, in `Builder`, and in `walk`. The C and Rust schema parsers skip an `enum` body and do not apply this check.
 
-The Zig core, the C ABI, and the TypeScript host accept both the spec brackets and the Zig `array[]` / `map[]` spellings. They hash to the same tags.
+The Zig core, the C ABI and the Rust guest accept both the spec brackets and the Zig `array[]` / `map[]` spellings. They hash to the same tags. There is no TypeScript host in this tree.
 
 Unions are a tagged choice. Pretty uses `ping { n = 1 }` so a union does not look like a map.
 

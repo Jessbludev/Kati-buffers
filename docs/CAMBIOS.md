@@ -53,4 +53,10 @@ Los rechazos están en `MANIFEST.txt` de esa carpeta. HMF quedó como discusión
 
 `zig build -Doptimize=ReleaseFast` todavía compila: `ReleaseFast` es un alias en desuso que la biblioteca marca para quitar después de 0.18.0. La ayuda del proyecto solo lista `debug`, `safe`, `fast` y `small`. El comando documentado queda `zig build -Doptimize=fast`.
 
-No se afirmó ningún reemplazo que el compilador no haya aceptado.
+## Documentación alineada al árbol
+
+Tres frases ya no decían lo que el código hace.
+
+- `zig/docs/WIRE.md` decía que arrays y maps llegarían en el siguiente incremento. El codec ya los escribe: longitud, conteo en LEB128, elementos desnudos. La copia queda igual que `docs/WIRE.md`, mux incluido.
+- `DESIGN.md` listaba el parser, el hash, pretty, los bloques y el ABI como trabajo siguiente. Eso es 0.7. Kotlin, TypeScript y el modo sección del banco de audio no están en el árbol y no son `PBR\x01`.
+- `LANGUAGE.md` atribuía las dos grafías de `array` y `map` a un host TypeScript. Las aceptan el core Zig, el ABI C y el guest Rust. No hay host TypeScript.
