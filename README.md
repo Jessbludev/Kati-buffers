@@ -1,6 +1,6 @@
 # kati
 
-A compiled, strict stand-in for JSON. The schema lives in the buffer — or hashed beside it. The core is Zig 0.16: no GC, no VM, no allocator. C is the ABI. C++ and Rust bind the same bytes.
+A compiled, strict stand-in for JSON. The schema lives in the buffer — or hashed beside it. The core is Zig 0.17.1: no GC, no VM, no allocator. C is the ABI. C++ and Rust bind the same bytes.
 
 ```
 native/
@@ -40,7 +40,7 @@ g++ -std=c++20 -I c/include -I cpp/include cpp/examples/hash.cpp c/src/kati.c -o
 # Rust (no crates.io)
 rustc --edition 2021 --test rust/src/lib.rs --cfg 'feature="std"'
 
-# Zig 0.16.0
+# Zig 0.17.1
 cd zig && zig build test
 cd zig && zig build freestanding
 ```

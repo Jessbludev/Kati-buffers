@@ -34,7 +34,7 @@ pub const Frame = struct {
 pub fn write(w: *io.Writer, algo: Algo, raw: []const u8, stored: []const u8) Error!void {
     if (algo != .none) return error.UnsupportedAlgo;
     if (stored.len != raw.len) return error.InvalidBlock;
-    try w.byte(@intFromEnum(algo));
+    try w.byte(@backingInt(algo));
     try w.varint(raw.len);
     try w.varint(stored.len);
     try w.u32le(crc.crc32c(raw));

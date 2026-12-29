@@ -2,7 +2,7 @@
 
 A small, strict, binary data format and codec designed around Zig's explicitness and zero-managed-runtime model.
 
-The core compiles with **Zig 0.16.0**. It has no allocator, no OS, no GC. C is the ABI; C++ and Rust bind the same bytes.
+The core compiles with **Zig 0.17.1**. It has no allocator, no OS, no GC. C is the ABI; C++ and Rust bind the same bytes.
 
 ## Layout
 
@@ -22,7 +22,7 @@ kati/
 zig build
 zig build test
 zig build freestanding
-zig build -Doptimize=ReleaseFast
+zig build -Doptimize=fast
 ```
 
 CLI:

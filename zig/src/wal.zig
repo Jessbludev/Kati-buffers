@@ -61,7 +61,7 @@ pub fn apply(s: schema.Struct, snapshot: []const u8, wal_bytes: []const u8, out:
     const hdr = try readHeader(&wr);
     if (hdr.schema_hash != s.schema_hash) return error.HashMismatch;
 
-    var latest: [schema.MAX_FIELDS]?Entry = [_]?Entry{null} ** schema.MAX_FIELDS;
+    var latest: [schema.MAX_FIELDS]?Entry = @splat(null);
     var snap = io.Reader.init(snapshot);
     while (try record.next(&snap, s)) |item| {
         if (item.field_id > 0 and item.field_id <= schema.MAX_FIELDS) {

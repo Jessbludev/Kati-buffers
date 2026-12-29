@@ -1,5 +1,5 @@
 //! Allocator-free byte reader/writer primitives used by the .pbr core.
-//! Zig 0.16: methods must not shadow primitive types, so a single byte is `byte`.
+//! A method must not shadow a primitive type, so a single byte is `byte`.
 //! Shift amounts for `u64` are `u6` (0…63); a `u7` shift is a compile error.
 
 pub const Error = error{ Truncated, InvalidVarint, Overflow, NonCanonicalVarint };

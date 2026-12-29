@@ -33,7 +33,7 @@ pub fn build(b: *std.Build) void {
     b.installArtifact(cli);
 
     const run_cmd = b.addRunArtifact(cli);
-    if (b.args) |args| run_cmd.addArgs(args);
+    run_cmd.addPassthruArgs();
     const run_step = b.step("run", "Run kati CLI");
     run_step.dependOn(&run_cmd.step);
 

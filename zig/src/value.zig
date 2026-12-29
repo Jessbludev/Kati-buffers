@@ -26,7 +26,7 @@ pub const FieldHeader = struct {
 pub fn writeFieldHeader(w: *io.Writer, field_id: u32, wire_type: WireType) Error!void {
     if (field_id == 0) return error.InvalidFieldId;
     try w.varint(field_id);
-    try w.byte(@intFromEnum(wire_type));
+    try w.byte(@backingInt(wire_type));
 }
 
 pub fn readFieldHeader(r: *io.Reader) Error!FieldHeader {

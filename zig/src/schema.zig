@@ -519,7 +519,7 @@ pub const Parser = struct {
 };
 
 fn assignFieldIds(fields: []Field) Error!void {
-    var used: [MAX_FIELDS]bool = [_]bool{false} ** MAX_FIELDS;
+    var used: [MAX_FIELDS]bool = @splat(false);
     for (fields, 0..) |*f, index| {
         const id = f.ann.id orelse @as(u32, @intCast(index + 1));
         if (id == 0 or id > MAX_FIELDS) return error.FieldIdOutOfRange;
@@ -576,16 +576,16 @@ fn hashType(h: *u64, ty: Type) void {
     switch (ty) {
         .primitive => |p| {
             hashByte(h, 0);
-            hashByte(h, @intFromEnum(p));
+            hashByte(h, @backingInt(p));
         },
         .array => |p| {
             hashByte(h, 1);
-            hashByte(h, @intFromEnum(p));
+            hashByte(h, @backingInt(p));
         },
         .map => |m| {
             hashByte(h, 2);
-            hashByte(h, @intFromEnum(m.key));
-            hashByte(h, @intFromEnum(m.value));
+            hashByte(h, @backingInt(m.key));
+            hashByte(h, @backingInt(m.value));
         },
         .named => |n| {
             hashByte(h, 3);

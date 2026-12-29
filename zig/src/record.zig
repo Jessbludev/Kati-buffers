@@ -140,7 +140,7 @@ pub fn next(r: *io.Reader, s: schema.Struct) Error!?Item {
 pub fn walk(s: schema.Struct, payload: []const u8, views: []Item) Error!usize {
     var r = io.Reader.init(payload);
     var n: usize = 0;
-    var seen: [schema.MAX_FIELDS]bool = [_]bool{false} ** schema.MAX_FIELDS;
+    var seen: [schema.MAX_FIELDS]bool = @splat(false);
     var items: usize = 0;
     var known: usize = 0;
     while (try next(&r, s)) |item| {
@@ -181,7 +181,7 @@ pub fn writeField(w: *io.Writer, f: schema.Field, payload: []const u8) Error!voi
 pub const Builder = struct {
     w: io.Writer,
     s: schema.Struct,
-    seen: [schema.MAX_FIELDS]bool = [_]bool{false} ** schema.MAX_FIELDS,
+    seen: [schema.MAX_FIELDS]bool = @splat(false),
 
     pub fn init(out: []u8, s: schema.Struct) Builder {
         return .{ .w = io.Writer.init(out), .s = s };

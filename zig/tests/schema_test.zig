@@ -72,7 +72,7 @@ test "kind is part of the schema hash" {
     const expect = [_]u64{ 0x762c4bbee74a3068, 0x8d81bf10aa14b9da, 0x60495922ac4ba363 };
     for (kinds, expect) |kw, hash| {
         var src: [64]u8 = undefined;
-        const text = std.fmt.bufPrint(&src, "{s}{s}", .{ kw, body }) catch unreachable;
+        const text = std.mem.print(&src, "{s}{s}", .{ kw, body }) catch unreachable;
         var p = schema.Parser.init(text);
         const s = try p.parse();
         try std.testing.expectEqual(hash, s.schema_hash);

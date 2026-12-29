@@ -1,7 +1,7 @@
 //! kati: zero-runtime .pbr core.
 //! The core intentionally avoids allocators, OS APIs, threads and global state.
 //! It is suitable for static linking, embedded targets and language bindings.
-//! Zig 0.16.0: no primitive-shadowing methods; CLI uses `std.process.Init`.
+//! Zig 0.17.1: a method must not shadow a primitive type. The CLI still takes `std.process.Init`.
 
 const io = @import("io.zig");
 

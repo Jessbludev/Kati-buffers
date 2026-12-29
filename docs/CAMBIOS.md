@@ -7,10 +7,10 @@ Fecha: 2026-12-28. Este archivo no enmienda el wire. Si discrepa de `WIRE.md`, `
 | | |
 | --- | --- |
 | Rama | `v0.7-engine` |
-| Local | `c2f779d` — *Close P0 schema identity and record checks.* |
-| Origin | `798a4ab` — *kati v0.7.0: Zig 0.16 engine/core*. El commit local no está subido |
-| Librería | `0.7.0` (`zig/VERSION`, `build.zig.zon`) |
-| Compilador | Zig **0.16.0**. `minimum_zig_version = "0.16.0"`. La migración a **0.17.1** no está hecha |
+| Local | `522bdfc` y, encima, esta migración. Origin no la tiene |
+| Origin | `798a4ab` — *kati v0.7.0: Zig 0.16 engine/core* |
+| Librería | `0.7.0` (`zig/VERSION`, `build.zig.zon`). No cambia con el compilador |
+| Compilador | Zig **0.17.1**. `minimum_zig_version = "0.17.1"` |
 
 ## Cerrado en `c2f779d`
 
@@ -39,19 +39,18 @@ No está en el repositorio y no es parte del formato.
 
 Los rechazos están en `MANIFEST.txt` de esa carpeta. HMF quedó como discusión y no tiene dossier en este árbol.
 
-## Siguiente: Zig 0.17.1, sin empezar
+## Hecho: Zig 0.17.1
 
-0.17.1 (3 de noviembre de 2026) es corrección de 0.17.0. El corte que importa es 0.16 → 0.17. El wire, el hash y los guests C y Rust no entran en ese paso.
+0.17.1 es la corrección de 0.17.0 (3 de noviembre de 2026). El corte aplicado es 0.16.0 → 0.17.1. `zig build test` pasó, y ese paso ya depende de `freestanding`. El hash de `AppConfig` sigue siendo `0xffe1bc779cb8c0de`. El wire no cambió. C y Rust no se tocaron. `zig/src/main.zig` tampoco: `std.process.Init` y `std.process.Args.Iterator` siguen en la biblioteca estándar.
 
-Sitios del árbol 0.16 que ese compilador rompe, leídos aquí, no de memoria de otro proyecto:
+| Sitio | 0.16 | 0.17.1 |
+| --- | --- | --- |
+| `zig/build.zig` | `if (b.args) \|args\| run_cmd.addArgs(args)` | `run_cmd.addPassthruArgs()`. `b.args` ya no existe. Los argumentos de `zig build run --` se reenvían en la fase make |
+| `wal.zig`, `schema.zig`, `record.zig` | `[_]T{x} ** N` | `@splat`. La repetición de arrays se eliminó |
+| `schema.zig`, `value.zig`, `block.zig` | `@intFromEnum` | `@backingInt`. Estaba en desuso. `Primitive` no declara entero de respaldo; el builtin igual compiló y los tests del hash no se movieron |
+| `tests/schema_test.zig` | `std.fmt.bufPrint` | `std.mem.print`. `bufPrint` sigue existiendo como alias en desuso |
+| `build.zig.zon`, `README.md`, `zig/README.md`, `kati.zig`, `io.zig` | el texto decía 0.16 | dicen 0.17.1, salvo `io.zig`, que ya no ata la regla del nombre `byte` a una versión |
 
-| Sitio | Qué hay ahora |
-| --- | --- |
-| `zig/build.zig:36` | `if (b.args) \|args\| run_cmd.addArgs(args);` |
-| `zig/src/wal.zig:64`, `schema.zig:522`, `record.zig:143`, `record.zig:184` | repetición `[_]T{x} ** N` |
-| `zig/src/schema.zig`, `value.zig:29`, `block.zig:37` | `@intFromEnum` |
-| `zig/tests/schema_test.zig:75` | `std.fmt.bufPrint` |
-| `zig/src/main.zig` | `std.process.Init` y `std.process.Args.Iterator` |
-| `zig/build.zig.zon`, `README.md`, `zig/README.md`, `zig/src/kati.zig` | el texto dice 0.16.0 |
+`zig build -Doptimize=ReleaseFast` todavía compila: `ReleaseFast` es un alias en desuso que la biblioteca marca para quitar después de 0.18.0. La ayuda del proyecto solo lista `debug`, `safe`, `fast` y `small`. El comando documentado queda `zig build -Doptimize=fast`.
 
-No se afirma el reemplazo de cada llamada hasta que 0.17.1 compile este árbol. `minimum_zig_version` cambia solo cuando `zig build test` y `zig build freestanding` pasan.
+No se afirmó ningún reemplazo que el compilador no haya aceptado.
