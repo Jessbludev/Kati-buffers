@@ -37,3 +37,15 @@ LEN    varint
 DATA   n B
 ```
 
+
+## Sections (FLAGS bit 5)
+
+Zig core only (the C core, C++ header and Rust crate do not read it yet).
+
+`HEADER` as above, zero-padded to the next 64-byte boundary. `PAYLOAD` is
+`SECTION_COUNT u32` followed by one 40-byte entry per section
+(`kind u32, record_size u32, offset u64, size u64, count u64, align u32, crc32c u32`,
+little endian) and the raw payloads, each aligned to `align` (power of two, at most 64).
+`offset` counts from the start of the file. `record_size = 0` marks a blob with
+`count = 1`. Compressed, encrypted and big-endian documents are rejected.
+`sectionsValidate` must succeed before any span is used.

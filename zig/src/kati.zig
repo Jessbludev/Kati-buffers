@@ -11,9 +11,9 @@ pub const Error = io.Error || error{
     InvalidFlags,
     InvalidHeader,
     HashMismatch,
-} || block.Error;
+} || block.Error || section.Error;
 
-pub const MAGIC = "PBR\x01";
+pub const MAGIC = section.MAGIC;
 pub const VERSION: u8 = 1;
 pub const LIB_VERSION = "0.7.0";
 pub const schema = @import("schema.zig");
@@ -26,6 +26,7 @@ pub const block = @import("block.zig");
 pub const record = @import("record.zig");
 pub const path = @import("path.zig");
 pub const wal = @import("wal.zig");
+pub const section = @import("section.zig");
 
 pub const Flags = packed struct(u8) {
     compressed: bool = false,
@@ -33,7 +34,9 @@ pub const Flags = packed struct(u8) {
     has_schema: bool = false,
     has_mux: bool = false,
     big_endian: bool = false,
-    reserved: u3 = 0,
+    /// Payload con directorio de secciones (layout v2).
+    has_sections: bool = false,
+    reserved: u2 = 0,
 };
 
 pub const Header = struct {
@@ -65,11 +68,22 @@ pub fn decodeHeader(data: []const u8) Error!Header {
     if (flags.reserved != 0) return error.InvalidFlags;
     const schema_hash = if (flags.big_endian) try r.u64be() else try r.u64le();
     const payload_len = try r.varint();
+    var header_len = r.pos;
+    if (flags.has_sections) {
+        // v2: relleno cero hasta el siguiente limite de 64 bytes, para que las
+        // secciones conserven su alineacion respecto al inicio del fichero.
+        const pad = (section.ALIGN_MAX - (r.pos % section.ALIGN_MAX)) % section.ALIGN_MAX;
+        if (data.len - r.pos < pad) return error.InvalidHeader;
+        for (0..pad) |i| {
+            if (data[r.pos + i] != 0) return error.InvalidHeader;
+        }
+        header_len = r.pos + pad;
+    }
     return .{
         .flags = flags,
         .schema_hash = schema_hash,
         .payload_len = payload_len,
-        .header_len = r.pos,
+        .header_len = header_len,
     };
 }
 
@@ -188,4 +202,28 @@ test "schema hash mismatch" {
 
 fn std_math_max_u64() u64 {
     return ~@as(u64, 0);
+}
+
+/// Lee el directorio de secciones de un documento v2. O(S).
+pub fn sectionsRead(data: []const u8) Error!section.Dir {
+    const h = try decodeHeader(data);
+    if (!h.flags.has_sections) return error.InvalidFlags;
+    if (h.flags.compressed or h.flags.encrypted or h.flags.big_endian) return error.InvalidFlags;
+    if (h.header_len > data.len) return error.InvalidHeader;
+    if (h.payload_len > data.len - h.header_len) return error.InvalidHeader;
+    const payload = data[h.header_len .. h.header_len + @as(usize, @intCast(h.payload_len))];
+    var dir = try section.readDirectory(payload);
+    dir.payload_offset = h.header_len;
+    dir.payload_len = h.payload_len;
+    return dir;
+}
+
+/// Valida un documento v2: una pasada, fail-closed, un codigo por caso.
+pub fn sectionsValidate(data: []const u8, dir: section.Dir, known_kinds: []const u32, strict: bool) Error!void {
+    return section.validate(data, dir, known_kinds, strict);
+}
+
+/// Span de una seccion: puntero dentro del buffer del caller (zero copy).
+pub fn sectionSpan(data: []const u8, dir: section.Dir, kind: u32) ?section.Span {
+    return section.span(data, dir, kind);
 }

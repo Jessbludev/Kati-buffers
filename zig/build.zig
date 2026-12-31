@@ -46,6 +46,7 @@ pub fn build(b: *std.Build) void {
         "tests/record_test.zig",
         "tests/pretty_test.zig",
         "tests/engine_test.zig",
+        "tests/section_test.zig",
         "tests/path_test.zig",
         "src/mux.zig",
         "src/kati.zig",
@@ -59,6 +60,7 @@ pub fn build(b: *std.Build) void {
         "src/schema.zig",
         "src/path.zig",
         "src/wal.zig",
+        "src/section.zig",
     };
     for (files) |file| {
         const t = b.addTest(.{
